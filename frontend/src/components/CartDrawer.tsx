@@ -9,6 +9,9 @@ interface CartDrawerProps {
   items: CartItem[];
   onUpdateQuantity: (menuItemId: string, quantity: number) => void;
   onRemoveItem: (menuItemId: string) => void;
+  /** Optional legacy props passed by MenuPage — checkout now routes to /checkout */
+  onPlaceOrder?: () => Promise<void>;
+  placing?: boolean;
 }
 
 export function CartDrawer({

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Package, Minus, Plus, RefreshCw } from 'lucide-react';
+import { Search, Package, Minus, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { menu as menuApi } from '../lib/api';
 import type { MenuItem } from '../types';

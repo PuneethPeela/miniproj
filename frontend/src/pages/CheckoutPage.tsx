@@ -6,12 +6,6 @@ import { useAuth } from '../hooks/useAuth';
 import { orders as ordersApi } from '../lib/api';
 import type { CartItem } from '../types';
 
-// Cart state is passed via navigation state
-interface CheckoutState {
-  cart: CartItem[];
-  total: number;
-}
-
 const pickupSlots = [
   { value: 'immediate', label: 'Immediate Kitchen Queue', desc: 'Join the queue now' },
   { value: '15min', label: 'In 15 Minutes', desc: 'Slight delay' },
