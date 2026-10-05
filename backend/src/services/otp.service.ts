@@ -4,7 +4,15 @@ import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { AppError } from "../middleware/error.middleware";
 
-const JWT_SECRET = (process.env.JWT_SECRET || "smart-canteen-secret-key") as string;
+import { JWT_SECRET } from "../lib/config";
+
+/** Constant-time string comparison (length mismatch still returns false). */
+const safeEqual = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
 
 // Create Ethereal test account for dev emails
 let transporter: Transporter | null = null;
@@ -98,7 +106,7 @@ export const verifyOTP = async (email: string, otp: string) => {
     throw new AppError("Invalid or expired OTP", 400);
   }
 
-  if (user.otp !== otp) {
+  if (!safeEqual(user.otp, otp)) {
     throw new AppError("Invalid OTP", 400);
   }
 

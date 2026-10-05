@@ -97,10 +97,12 @@ Demo accounts created by seed:
    PORT=3000
    DATABASE_URL=<your-neon-connection-string>
    CLIENT_ORIGIN=https://smart-canteen.peelapuneeth.workers.dev
-   JWT_SECRET=smart-canteen-secret-2026
+   JWT_SECRET=<generate with: openssl rand -hex 32>
    JWT_EXPIRES_IN=7d
    NODE_ENV=production
    ```
+   > `JWT_SECRET` is **required** — with `NODE_ENV=production` the server refuses
+   > to start if it is missing (fail-fast, no insecure fallback).
 8. Click **Create Web Service**
 
 ---
@@ -145,7 +147,7 @@ Demo accounts created by seed:
 | `PORT` | Server port | `3000` |
 | `DATABASE_URL` | Neon PostgreSQL URL | `postgresql://...` |
 | `CLIENT_ORIGIN` | Frontend URL for CORS | `https://smart-canteen.peelapuneeth.workers.dev` |
-| `JWT_SECRET` | Secret for JWT signing | `smart-canteen-secret-2026` |
+| `JWT_SECRET` | Secret for JWT signing (required in production) | `<openssl rand -hex 32>` |
 | `JWT_EXPIRES_IN` | Token expiration | `7d` |
 | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 client ID (public) | `....apps.googleusercontent.com` |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 client secret | from Google Cloud Console |
@@ -186,6 +188,32 @@ Demo accounts created by seed:
 Sign-in sends `hd=matrusri.edu.in` on the authorize URL, and the backend independently
 re-verifies the returned email domain (plus the `hd` claim and `email_verified`) before
 issuing a session.
+
+---
+
+## Security Notes
+
+- **`JWT_SECRET` is mandatory in production** — the server fails fast at startup
+  when `NODE_ENV=production` and no secret is set (never falls back to a known key).
+  Generate one with `openssl rand -hex 32`.
+- **Rate limiting** (in-memory, per IP): all `/api` routes 600 req/15 min;
+  login/register/Google 50 req/15 min; password-reset OTP endpoints 10 req/15 min.
+  Buckets reset on server restart. Render's free instance sleeps, which also
+  resets them.
+- **Security headers** via `helmet` (HSTS, X-Frame-Options, nosniff, …) and CORS
+  locked to `CLIENT_ORIGIN`.
+- **Password checks are constant-time** (`crypto.timingSafeEqual`) for both
+  passwords and reset OTPs; passwords are salted scrypt hashes.
+- **WebSocket auth**: socket connections must present the same JWT
+  (`socket.auth.token`); students can only join their own order rooms,
+  staff can join any order/kitchen room.
+- **Staff-only endpoints**: menu mutations, order status changes, token lookup,
+  active-order feed, stock requests, and the batch aggregator require
+  `KITCHEN_STAFF`/`MANAGER`/`PROFESSOR`.
+- Known trade-offs kept for UX/demo purposes: login responses distinguish
+  unknown-email vs wrong-password (enumeration), public staff self-signup, and
+  the token stored in `localStorage`. Email OTP delivery uses Ethereal in
+  development — configure SMTP credentials for real resets.
 
 ---
 

@@ -2,6 +2,7 @@ import { Router } from "express";
 import * as authController from "../controllers/auth.controller";
 import { authenticate } from "../middleware/auth.middleware";
 import { validate } from "../middleware/validate.middleware";
+import { authLimiter, otpLimiter } from "../middleware/rate-limit";
 
 const router = Router();
 
@@ -9,6 +10,7 @@ const router = Router();
 
 router.post(
   "/register",
+  authLimiter,
   validate([
     { field: "name", label: "Name", required: true, type: "string", minLength: 2 },
     { field: "email", label: "Email", required: true, type: "string" },
@@ -21,6 +23,7 @@ router.post(
 
 router.post(
   "/login",
+  authLimiter,
   validate([
     { field: "email", label: "Email", required: true, type: "string" },
     { field: "password", label: "Password", required: true, type: "string" },
@@ -32,7 +35,7 @@ router.get("/profile", authenticate, authController.getProfile);
 
 // ── Google OAuth ──────────────────────────────────────────────────────────
 
-router.post("/google", authController.googleLogin);
+router.post("/google", authLimiter, authController.googleLogin);
 
 router.post(
   "/complete-profile",
@@ -45,10 +48,10 @@ router.post(
 
 // ── Password Reset (OTP) ──────────────────────────────────────────────────
 
-router.post("/forgot-password", authController.forgotPassword);
+router.post("/forgot-password", otpLimiter, authController.forgotPassword);
 
-router.post("/verify-otp", authController.verifyOTP);
+router.post("/verify-otp", otpLimiter, authController.verifyOTP);
 
-router.post("/reset-password", authController.resetPassword);
+router.post("/reset-password", otpLimiter, authController.resetPassword);
 
 export default router;

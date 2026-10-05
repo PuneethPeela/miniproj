@@ -4,7 +4,7 @@ import { AuthRequest } from "../types";
 import { AppError } from "./error.middleware";
 import prisma from "../lib/prisma";
 
-const JWT_SECRET = (process.env.JWT_SECRET || "smart-canteen-secret-key") as string;
+import { JWT_SECRET } from "../lib/config";
 
 export const authenticate = async (
   req: AuthRequest,

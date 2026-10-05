@@ -17,8 +17,16 @@ import {
   rollNumberMatchesEmail,
 } from "../lib/account-rules";
 
-const JWT_SECRET = (process.env.JWT_SECRET || "smart-canteen-secret-key") as string;
+import { JWT_SECRET } from "../lib/config";
 const JWT_EXPIRES_IN = "7d";
+
+/** Constant-time string comparison (length mismatch still returns false). */
+const safeEqual = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
 
 const hashPassword = async (password: string): Promise<string> => {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -28,8 +36,9 @@ const hashPassword = async (password: string): Promise<string> => {
 
 const verifyPassword = async (password: string, stored: string): Promise<boolean> => {
   const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
   const hashToVerify = crypto.scryptSync(password, salt as crypto.BinaryLike, 64).toString("hex");
-  return hash === hashToVerify;
+  return safeEqual(hash, hashToVerify);
 };
 
 const generateToken = (user: { id: string; email: string; role: string; name: string }): string => {

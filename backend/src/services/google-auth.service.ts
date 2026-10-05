@@ -15,7 +15,7 @@ import {
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
-const JWT_SECRET = (process.env.JWT_SECRET || "smart-canteen-secret-key") as string;
+import { JWT_SECRET } from "../lib/config";
 const JWT_EXPIRES_IN = "7d";
 
 const client = new OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
