@@ -12,8 +12,10 @@
 
 | Email | Password | Role |
 |-------|----------|------|
-| student@college.edu | password | STUDENT |
-| kitchen@college.edu | password | KITCHEN_STAFF |
+| `cse24733206@matrusri.edu.in` | `password` | STUDENT — Puneeth Peela (roll 206) |
+| `cse24733234@matrusri.edu.in` | `password` | STUDENT — Vinay Krishna (roll 234) |
+| `staff@matrusri.edu.in` | `password` | KITCHEN_STAFF |
+| `manager@matrusri.edu.in` | `password` | MANAGER |
 
 ---
 
@@ -63,8 +65,10 @@ npm run prisma:seed
 Demo accounts created by seed:
 | Email | Password | Role |
 |-------|----------|------|
-| student@college.edu | password | STUDENT |
-| kitchen@college.edu | password | KITCHEN_STAFF |
+| `cse24733206@matrusri.edu.in` | `password` | STUDENT — Puneeth Peela (roll 206) |
+| `cse24733234@matrusri.edu.in` | `password` | STUDENT — Vinay Krishna (roll 234) |
+| `staff@matrusri.edu.in` | `password` | KITCHEN_STAFF |
+| `manager@matrusri.edu.in` | `password` | MANAGER |
 
 ---
 
@@ -143,12 +147,45 @@ Demo accounts created by seed:
 | `CLIENT_ORIGIN` | Frontend URL for CORS | `https://smart-canteen.peelapuneeth.workers.dev` |
 | `JWT_SECRET` | Secret for JWT signing | `smart-canteen-secret-2026` |
 | `JWT_EXPIRES_IN` | Token expiration | `7d` |
+| `GOOGLE_CLIENT_ID` | Google OAuth 2.0 client ID (public) | `....apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 client secret | from Google Cloud Console |
+| `GOOGLE_REDIRECT_URI` | Optional override of OAuth redirect URI | defaults to `CLIENT_ORIGIN` + `/auth/google/callback` |
 
 ### Frontend (Cloudflare)
 | Variable | Description | Value |
 |----------|-------------|-------|
 | `VITE_API_URL` | Backend API base URL | `https://miniproj-m2b6.onrender.com/api` |
 | `VITE_SOCKET_URL` | WebSocket server URL | `https://miniproj-m2b6.onrender.com` |
+| `VITE_GOOGLE_CLIENT_ID` | Same Google OAuth client ID as backend | `....apps.googleusercontent.com` |
+
+> **Important:** `VITE_*` values are baked in at **build time**. If you build without them
+> (e.g. plain `npm run build`), the bundle falls back to `http://localhost:3000` and the live
+> site shows "Failed to fetch". Always pass them on the build command, or set them in a
+> `frontend/.env` file before building.
+
+---
+
+## Google OAuth Setup (Google Cloud Console)
+
+1. Go to **APIs & Services → OAuth consent screen**
+   - User type: **Internal** (Google Workspace) or **External**
+   - Under **Audience → Authorized domains**, add `matrusri.edu.in`
+   - Scopes: `email`, `profile`, `openid`
+2. Go to **APIs & Services → Credentials → Create credentials → OAuth client ID** (Web application)
+3. Add **Authorized redirect URIs** (both, exact match):
+
+| Environment | Redirect URI |
+|-------------|--------------|
+| Local dev | `http://localhost:5173/auth/google/callback` |
+| Live (Cloudflare) | `https://smart-canteen.peelapuneeth.workers.dev/auth/google/callback` |
+
+4. Copy the **Client ID** and **Client Secret**:
+   - Client ID → Render env `GOOGLE_CLIENT_ID` **and** frontend env `VITE_GOOGLE_CLIENT_ID`
+   - Client Secret → Render env `GOOGLE_CLIENT_SECRET` only (never expose in frontend)
+
+Sign-in sends `hd=matrusri.edu.in` on the authorize URL, and the backend independently
+re-verifies the returned email domain (plus the `hd` claim and `email_verified`) before
+issuing a session.
 
 ---
 

@@ -31,15 +31,15 @@ export const auth = {
       body: JSON.stringify({ email, password }),
     }),
 
-  register: (name: string, email: string, password: string, role: string) =>
+  register: (name: string, email: string, password: string, role: string, rollNumber: string) =>
     request<{ token: string; user: import('../types').User }>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password, role }),
+      body: JSON.stringify({ name, email, password, role, rollNumber }),
     }),
 
   getProfile: () => request<import('../types').User>('/auth/profile'),
 
-  googleLogin: (idToken: string) =>
+  googleLogin: (code: string, redirectUri: string) =>
     request<{
       token: string;
       user: import('../types').User;
@@ -47,7 +47,7 @@ export const auth = {
       isNewUser: boolean;
     }>('/auth/google', {
       method: 'POST',
-      body: JSON.stringify({ idToken }),
+      body: JSON.stringify({ code, redirectUri }),
     }),
 
   completeProfile: (rollNumber: string) =>

@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { UtensilsCrossed, Mail, Lock, Eye, EyeOff, ArrowLeft, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { auth as authApi } from '../lib/api';
+import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../lib/account-rules';
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 
 type Step = 'email' | 'otp' | 'reset';
 
@@ -59,8 +61,8 @@ export function ForgotPasswordPage() {
       toast.error('Please enter a new password');
       return;
     }
-    if (newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters');
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      toast.error(PASSWORD_TOO_SHORT_MESSAGE);
       return;
     }
     setLoading(true);
@@ -242,11 +244,11 @@ export function ForgotPasswordPage() {
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
-                      minLength={6}
+                      minLength={MIN_PASSWORD_LENGTH}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       className="w-full pl-10 pr-10 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50"
-                      placeholder="Min. 6 characters"
+                      placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
                     />
                     <button
                       type="button"
@@ -256,6 +258,7 @@ export function ForgotPasswordPage() {
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  <PasswordStrengthMeter password={newPassword} />
                 </div>
 
                 <div className="flex gap-3">
@@ -269,7 +272,7 @@ export function ForgotPasswordPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={loading || newPassword.length < 6}
+                    disabled={loading || newPassword.length < MIN_PASSWORD_LENGTH}
                     className="flex-1 py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition-all disabled:opacity-50 shadow-lg shadow-indigo-600/25"
                   >
                     {loading ? (

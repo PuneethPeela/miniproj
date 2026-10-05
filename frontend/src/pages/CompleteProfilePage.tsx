@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { UtensilsCrossed, Hash, User, Info, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
+import { deriveRollNumber, rollNumberMatchesEmail } from '../lib/account-rules';
 
 export function CompleteProfilePage() {
   const [rollNumber, setRollNumber] = useState('');
@@ -10,8 +11,8 @@ export function CompleteProfilePage() {
   const { user, completeProfile } = useAuth();
   const navigate = useNavigate();
 
-  const emailPrefix = user?.email?.split('@')[0] || '';
-  const isMatch = rollNumber === emailPrefix && rollNumber.length > 0;
+  const expectedRoll = deriveRollNumber(user?.email || '');
+  const isMatch = rollNumberMatchesEmail(rollNumber, user?.email || '') && rollNumber.length > 0;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -102,7 +103,7 @@ export function CompleteProfilePage() {
                     className={`w-full pl-10 pr-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50 font-mono ${
                       rollNumber && !isMatch ? 'border-red-300 bg-red-50' : 'border-slate-300'
                     }`}
-                    placeholder={`e.g. ${emailPrefix}`}
+                    placeholder="e.g. 206"
                   />
                   {isMatch && (
                     <CheckCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-green-500" />
@@ -110,7 +111,7 @@ export function CompleteProfilePage() {
                 </div>
                 {rollNumber && !isMatch && (
                   <p className="text-xs text-red-600 mt-1">
-                    Roll number must match your email prefix: <strong>{emailPrefix}</strong>
+                    Roll number must be the last 3 characters of your email: <strong>{expectedRoll}</strong>
                   </p>
                 )}
               </div>
@@ -118,7 +119,9 @@ export function CompleteProfilePage() {
               <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg flex items-start gap-2">
                 <Info className="h-4 w-4 text-indigo-600 mt-0.5 shrink-0" />
                 <p className="text-xs text-indigo-700">
-                  Your roll number is derived from your college email. It should match the prefix before <strong>@matrusri.edu.in</strong>.
+                  Your roll number is the <strong>last 3 characters</strong> of your college email
+                  (e.g. cse24733234@matrusri.edu.in → <strong>234</strong>). Google only provides
+                  your email, so we need you to confirm it once.
                 </p>
               </div>
 

@@ -1,34 +1,56 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UtensilsCrossed, Lock, User, Mail, GraduationCap, ChefHat, Info } from 'lucide-react';
+import { UtensilsCrossed, Lock, User, Mail, GraduationCap, ChefHat, Info, Hash, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
+import { isCollegeEmail, rollNumberMatchesEmail, MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../lib/account-rules';
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 
 export function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'STUDENT' | 'KITCHEN_STAFF'>('STUDENT');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  const emailPrefix = email.split('@')[0] || '';
-  const isCollegeEmail = email.endsWith('@matrusri.edu.in');
+  const validEmail = isCollegeEmail(email);
+  const rollValid = rollNumberMatchesEmail(rollNumber, email);
+  const passwordValid = password.length >= MIN_PASSWORD_LENGTH;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !password) {
-      toast.error('Please fill in all fields');
+    if (!name.trim()) {
+      toast.error('Please enter your full name');
       return;
     }
-    if (!isCollegeEmail) {
-      toast.error('Only @matrusri.edu.in emails are allowed');
+    if (!email.trim()) {
+      toast.error('Please enter your college email address');
+      return;
+    }
+    if (!validEmail) {
+      toast.error('Please use your official @matrusri.edu.in email address to register');
+      return;
+    }
+    if (!rollNumber.trim()) {
+      toast.error('Please enter your roll number');
+      return;
+    }
+    if (!rollValid) {
+      toast.error(
+        'Roll number doesn\u2019t match your email — it must be the last 3 characters (e.g. cse24733206@matrusri.edu.in → 206)'
+      );
+      return;
+    }
+    if (!passwordValid) {
+      toast.error(PASSWORD_TOO_SHORT_MESSAGE);
       return;
     }
     setLoading(true);
     try {
-      await register(name, email, password, role);
+      await register(name, email, password, role, rollNumber.trim());
       toast.success('Account created!');
       navigate(role === 'STUDENT' ? '/' : '/kitchen');
     } catch (err) {
@@ -79,7 +101,8 @@ export function RegisterPage() {
               <Info className="h-4 w-4 text-indigo-600 mt-0.5 shrink-0" />
               <p className="text-xs text-indigo-700">
                 Registration is restricted to <strong>@matrusri.edu.in</strong> college emails only.
-                Your roll number will be derived from your email prefix.
+                Your roll number is the <strong>last 3 characters</strong> of your email
+                (e.g. cse24733206@matrusri.edu.in → <strong>206</strong>).
               </p>
             </div>
 
@@ -149,22 +172,48 @@ export function RegisterPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className={`w-full pl-10 pr-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50 ${
-                      email && !isCollegeEmail ? 'border-red-300 bg-red-50' : 'border-slate-300'
+                      email && !validEmail ? 'border-red-300 bg-red-50' : 'border-slate-300'
                     }`}
                     placeholder="you@matrusri.edu.in"
                   />
                 </div>
-                {email && !isCollegeEmail && (
-                  <p className="text-xs text-red-600 mt-1">Only @matrusri.edu.in emails are accepted</p>
+                {email && !validEmail && (
+                  <p className="text-xs text-red-600 mt-1">
+                    Please use your official @matrusri.edu.in email address to register
+                  </p>
                 )}
               </div>
 
-              {isCollegeEmail && emailPrefix && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                  <p className="text-xs text-slate-500">Your roll number will be:</p>
-                  <p className="text-sm font-bold text-slate-900 font-mono">{emailPrefix}</p>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Roll Number
+                </label>
+                <div className="relative">
+                  <Hash className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    required
+                    value={rollNumber}
+                    onChange={(e) => setRollNumber(e.target.value)}
+                    className={`w-full pl-10 pr-10 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50 font-mono ${
+                      rollNumber && !rollValid ? 'border-red-300 bg-red-50' : 'border-slate-300'
+                    }`}
+                    placeholder="e.g. 206"
+                  />
+                  {rollNumber && rollValid && (
+                    <CheckCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-green-500" />
+                  )}
                 </div>
-              )}
+                <p
+                  className={`text-xs mt-1 ${
+                    rollNumber && !rollValid ? 'text-red-600' : 'text-slate-400'
+                  }`}
+                >
+                  {rollNumber && !rollValid
+                    ? 'Roll number must be the last 3 characters of your email'
+                    : 'Last 3 characters of your email address'}
+                </p>
+              </div>
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
@@ -173,18 +222,24 @@ export function RegisterPage() {
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50"
-                    placeholder="Min. 6 characters"
+                    className={`w-full pl-10 pr-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50 ${
+                      password && !passwordValid ? 'border-red-300 bg-red-50' : 'border-slate-300'
+                    }`}
+                    placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
                   />
                 </div>
+                <PasswordStrengthMeter password={password} />
+                {password && !passwordValid && (
+                  <p className="text-xs text-red-600 mt-1">{PASSWORD_TOO_SHORT_MESSAGE}</p>
+                )}
               </div>
 
               <button
                 type="submit"
-                disabled={loading || !isCollegeEmail}
+                disabled={loading || !validEmail || !rollValid || !passwordValid}
                 className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition-all disabled:opacity-50 shadow-lg shadow-indigo-600/25"
               >
                 {loading ? (

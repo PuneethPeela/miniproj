@@ -17,11 +17,11 @@ async function main() {
   // ── Demo Users ────────────────────────────────────────────────────────
   const student1 = await prisma.user.upsert({
     where: { email: "cse24733206@matrusri.edu.in" },
-    update: {},
+    update: { name: "Puneeth Peela", rollNumber: "206" },
     create: {
-      name: "Rahul Kumar",
+      name: "Puneeth Peela",
       email: "cse24733206@matrusri.edu.in",
-      rollNumber: "cse24733206",
+      rollNumber: "206",
       passwordHash,
       role: "STUDENT",
       provider: "local",
@@ -30,12 +30,12 @@ async function main() {
   });
 
   const student2 = await prisma.user.upsert({
-    where: { email: "cse24733207@matrusri.edu.in" },
-    update: {},
+    where: { email: "cse24733234@matrusri.edu.in" },
+    update: { name: "Vinay Krishna", rollNumber: "234" },
     create: {
-      name: "Priya Sharma",
-      email: "cse24733207@matrusri.edu.in",
-      rollNumber: "cse24733207",
+      name: "Vinay Krishna",
+      email: "cse24733234@matrusri.edu.in",
+      rollNumber: "234",
       passwordHash,
       role: "STUDENT",
       provider: "local",
@@ -253,8 +253,8 @@ async function main() {
 
   console.log("Seeding complete!");
   console.log("\n── Demo Accounts ─────────────────────────────────────");
-  console.log("Student 1:  cse24733206@matrusri.edu.in / password");
-  console.log("Student 2:  cse24733207@matrusri.edu.in / password");
+  console.log("Student 1:  cse24733206@matrusri.edu.in / password  (Puneeth Peela, roll 206)");
+  console.log("Student 2:  cse24733234@matrusri.edu.in / password  (Vinay Krishna, roll 234)");
   console.log("Staff:      staff@matrusri.edu.in / password");
   console.log("Manager:    manager@matrusri.edu.in / password");
   console.log("Professor:  prof@matrusri.edu.in / password");

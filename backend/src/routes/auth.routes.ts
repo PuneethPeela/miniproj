@@ -12,8 +12,9 @@ router.post(
   validate([
     { field: "name", label: "Name", required: true, type: "string", minLength: 2 },
     { field: "email", label: "Email", required: true, type: "string" },
-    { field: "password", label: "Password", required: true, type: "string", minLength: 6 },
+    { field: "password", label: "Password", required: true, type: "string", minLength: 8 },
     { field: "role", label: "Role", required: true, type: "string" },
+    { field: "rollNumber", label: "Roll number", required: true, type: "string" },
   ]),
   authController.register
 );

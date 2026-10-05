@@ -2,10 +2,23 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { AppError } from "../middleware/error.middleware";
+import {
+  ALLOWED_EMAIL_DOMAIN,
+  EMAIL_TOO_SHORT_MESSAGE,
+  INVALID_ROLE_MESSAGE,
+  PASSWORD_TOO_SHORT_MESSAGE,
+  REGISTERABLE_ROLES,
+  ROLL_NUMBER_MISMATCH_MESSAGE,
+  deriveRollNumber,
+  isAllowedEmail,
+  isStrongEnoughPassword,
+  normalizeEmail,
+  normalizeRollNumber,
+  rollNumberMatchesEmail,
+} from "../lib/account-rules";
 
 const JWT_SECRET = (process.env.JWT_SECRET || "smart-canteen-secret-key") as string;
 const JWT_EXPIRES_IN = "7d";
-const ALLOWED_DOMAIN = "matrusri.edu.in";
 
 const hashPassword = async (password: string): Promise<string> => {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -31,39 +44,58 @@ export const register = async (
   name: string,
   email: string,
   password: string,
-  role: string
+  role: string,
+  rollNumber: string
 ) => {
-  // Domain restriction
-  const domain = email.split("@")[1];
-  if (domain !== ALLOWED_DOMAIN) {
+  const normalizedEmail = normalizeEmail(email);
+  const normalizedName = String(name ?? "").trim();
+
+  if (!normalizedName) {
+    throw new AppError("Please enter your full name.", 400);
+  }
+
+  // Server-side domain restriction — client validation is never trusted
+  if (!isAllowedEmail(normalizedEmail)) {
     throw new AppError(
-      `Only @${ALLOWED_DOMAIN} emails are allowed for registration.`,
+      `Please use your official @${ALLOWED_EMAIL_DOMAIN} email address to register.`,
       403
     );
   }
 
-  // Roll number = email prefix validation
-  const emailPrefix = email.split("@")[0] ?? "";
-  // Roll number should match email prefix (basic validation: alphanumeric)
-  if (!/^[a-zA-Z0-9]+$/.test(emailPrefix)) {
-    throw new AppError(
-      "Email prefix does not appear to be a valid roll number.",
-      400
-    );
+  // Roll number must be the last 3 characters of the email local part
+  if (deriveRollNumber(normalizedEmail).length !== 3) {
+    throw new AppError(EMAIL_TOO_SHORT_MESSAGE, 400);
+  }
+  if (!rollNumberMatchesEmail(rollNumber, normalizedEmail)) {
+    throw new AppError(ROLL_NUMBER_MISMATCH_MESSAGE, 400);
+  }
+  const normalizedRoll = normalizeRollNumber(rollNumber);
+
+  if (!isStrongEnoughPassword(password)) {
+    throw new AppError(PASSWORD_TOO_SHORT_MESSAGE, 400);
   }
 
-  const existingUser = await prisma.user.findUnique({ where: { email } });
+  if (!(REGISTERABLE_ROLES as readonly string[]).includes(role)) {
+    throw new AppError(INVALID_ROLE_MESSAGE, 400);
+  }
+
+  const existingUser = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+  });
   if (existingUser) {
-    throw new AppError("Email already registered", 409);
+    throw new AppError(
+      "This email is already registered — try logging in instead.",
+      409
+    );
   }
 
   const hashedPassword = await hashPassword(password);
 
   const user = await prisma.user.create({
     data: {
-      name,
-      email,
-      rollNumber: emailPrefix,
+      name: normalizedName,
+      email: normalizedEmail,
+      rollNumber: normalizedRoll,
       passwordHash: hashedPassword as string,
       role: role as "STUDENT" | "KITCHEN_STAFF" | "MANAGER",
       provider: "local",
@@ -80,9 +112,24 @@ export const register = async (
 };
 
 export const login = async (email: string, password: string) => {
-  const user = await prisma.user.findUnique({ where: { email } });
+  const normalizedEmail = normalizeEmail(email);
+
+  // Sign-in is restricted to college accounts as well
+  if (!isAllowedEmail(normalizedEmail)) {
+    throw new AppError(
+      `Only @${ALLOWED_EMAIL_DOMAIN} accounts can sign in. Please use your college email.`,
+      403
+    );
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+  });
   if (!user) {
-    throw new AppError("Invalid credentials", 401);
+    throw new AppError(
+      "No account found with this email address. Please create one from the Register page.",
+      401
+    );
   }
 
   // Google-only users don't have a password
@@ -94,12 +141,18 @@ export const login = async (email: string, password: string) => {
   }
 
   if (!user.passwordHash) {
-    throw new AppError("Invalid credentials", 401);
+    throw new AppError(
+      "This account has no password set. Use 'Forgot password?' to set one.",
+      401
+    );
   }
 
   const isValid = await verifyPassword(password, user.passwordHash);
   if (!isValid) {
-    throw new AppError("Invalid credentials", 401);
+    throw new AppError(
+      "Incorrect password. Please try again or reset it with 'Forgot password?'.",
+      401
+    );
   }
 
   const token = generateToken(user);

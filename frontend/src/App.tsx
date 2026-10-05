@@ -4,6 +4,7 @@ import { SocketProvider } from './contexts/SocketContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
+import { GoogleCallbackPage } from './pages/GoogleCallbackPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CompleteProfilePage } from './pages/CompleteProfilePage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
@@ -24,6 +25,7 @@ export default function App() {
           <Routes>
             {/* Public routes */}
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 

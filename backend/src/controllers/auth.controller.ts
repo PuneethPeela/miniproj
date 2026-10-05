@@ -10,8 +10,14 @@ export const register = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { name, email, password, role } = req.body;
-    const result = await authService.register(name, email, password, role);
+    const { name, email, password, role, rollNumber } = req.body;
+    const result = await authService.register(
+      name,
+      email,
+      password,
+      role,
+      rollNumber
+    );
 
     res.status(201).json({
       success: true,
@@ -72,13 +78,26 @@ export const googleLogin = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { idToken } = req.body;
-    if (!idToken) {
-      res.status(400).json({ success: false, error: "Google ID token is required" });
+    const { code, redirectUri, idToken } = req.body;
+
+    // Primary: OAuth 2.0 authorization code (exchanged server-side for tokens)
+    let effectiveIdToken: string | undefined = idToken;
+    if (!effectiveIdToken && code) {
+      effectiveIdToken = await googleAuthService.exchangeAuthorizationCode(
+        code,
+        redirectUri
+      );
+    }
+
+    if (!effectiveIdToken) {
+      res.status(400).json({
+        success: false,
+        error: "Google authorization code or ID token is required",
+      });
       return;
     }
 
-    const result = await googleAuthService.authenticateWithGoogle(idToken);
+    const result = await googleAuthService.authenticateWithGoogle(effectiveIdToken);
 
     res.json({
       success: true,
@@ -174,10 +193,10 @@ export const resetPassword = async (
       return;
     }
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       res.status(400).json({
         success: false,
-        error: "Password must be at least 6 characters",
+        error: "Password must be at least 8 characters",
       });
       return;
     }

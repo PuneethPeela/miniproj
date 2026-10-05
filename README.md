@@ -275,8 +275,9 @@ miniproj/
 
 | Email | Password | Role |
 |-------|----------|------|
-| `student@college.edu` | `password` | Student |
-| `kitchen@college.edu` | `password` | Kitchen Staff |
+| `cse24733206@matrusri.edu.in` | `password` | Student — Puneeth Peela (roll 206) |
+| `cse24733234@matrusri.edu.in` | `password` | Student — Vinay Krishna (roll 234) |
+| `staff@matrusri.edu.in` | `password` | Kitchen Staff |
 
 > Accounts are created automatically by running `npm run prisma:seed`.
 

@@ -7,8 +7,17 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string, role: string) => Promise<void>;
-  googleLogin: (idToken: string) => Promise<{ profileComplete: boolean; isNewUser: boolean }>;
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    role: string,
+    rollNumber: string
+  ) => Promise<void>;
+  googleLogin: (
+    code: string,
+    redirectUri: string
+  ) => Promise<{ profileComplete: boolean; isNewUser: boolean }>;
   completeProfile: (rollNumber: string) => Promise<void>;
   logout: () => void;
   loadProfile: () => Promise<void>;
@@ -47,15 +56,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   };
 
-  const register = async (name: string, email: string, password: string, role: string) => {
-    const res = await authApi.register(name, email, password, role);
+  const register = async (
+    name: string,
+    email: string,
+    password: string,
+    role: string,
+    rollNumber: string
+  ) => {
+    const res = await authApi.register(name, email, password, role, rollNumber);
     localStorage.setItem('token', res.token);
     setToken(res.token);
     setUser(res.user);
   };
 
-  const googleLogin = async (idToken: string) => {
-    const res = await authApi.googleLogin(idToken);
+  const googleLogin = async (code: string, redirectUri: string) => {
+    const res = await authApi.googleLogin(code, redirectUri);
     localStorage.setItem('token', res.token);
     setToken(res.token);
     setUser(res.user);

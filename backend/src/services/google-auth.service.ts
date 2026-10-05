@@ -2,13 +2,34 @@ import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { AppError } from "../middleware/error.middleware";
+import {
+  ALLOWED_EMAIL_DOMAIN,
+  EMAIL_TOO_SHORT_MESSAGE,
+  ROLL_NUMBER_MISMATCH_MESSAGE,
+  deriveRollNumber,
+  isAllowedEmail,
+  normalizeEmail,
+  normalizeRollNumber,
+  rollNumberMatchesEmail,
+} from "../lib/account-rules";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
 const JWT_SECRET = (process.env.JWT_SECRET || "smart-canteen-secret-key") as string;
 const JWT_EXPIRES_IN = "7d";
-const ALLOWED_DOMAIN = "matrusri.edu.in";
 
-const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+const client = new OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
+
+/**
+ * Where Google sends the user back after consent.
+ * Must match an "Authorized redirect URI" registered in Google Cloud Console.
+ */
+export const getExpectedRedirectUri = (): string => {
+  const explicit = process.env.GOOGLE_REDIRECT_URI;
+  if (explicit && explicit.trim()) return explicit.trim();
+  const origin = (process.env.CLIENT_ORIGIN ?? "http://localhost:5173").replace(/\/+$/, "");
+  return `${origin}/auth/google/callback`;
+};
 
 const generateToken = (user: {
   id: string;
@@ -21,6 +42,48 @@ const generateToken = (user: {
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
   );
+};
+
+/**
+ * Step 2 of the OAuth 2.0 authorization-code flow: exchange the authorization
+ * `code` Google redirected to our frontend for tokens. Runs entirely
+ * server-side — the client secret never reaches the browser.
+ */
+export const exchangeAuthorizationCode = async (
+  code: string,
+  redirectUri?: string
+): Promise<string> => {
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    throw new AppError(
+      "Google Sign-In is not configured on the server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET missing).",
+      500
+    );
+  }
+
+  const expectedRedirect = getExpectedRedirectUri();
+  if (redirectUri && redirectUri !== expectedRedirect) {
+    throw new AppError(
+      `Invalid redirect URI. Expected ${expectedRedirect}, got ${redirectUri}.`,
+      400
+    );
+  }
+
+  try {
+    const { tokens } = await client.getToken({
+      code,
+      redirect_uri: expectedRedirect,
+    });
+    if (!tokens.id_token) {
+      throw new AppError("Google did not return an ID token.", 401);
+    }
+    return tokens.id_token;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(
+      "Google sign-in failed: the authorization code could not be verified. Please try again.",
+      401
+    );
+  }
 };
 
 export const verifyGoogleToken = async (idToken: string) => {
@@ -40,16 +103,33 @@ export const verifyGoogleToken = async (idToken: string) => {
     throw new AppError("Google account missing email or name", 400);
   }
 
-  // Domain restriction — server-side check
-  const domain = email.split("@")[1];
-  if (domain !== ALLOWED_DOMAIN) {
+  if (payload.email_verified !== true) {
     throw new AppError(
-      `Only @${ALLOWED_DOMAIN} emails are allowed. Please sign in with your college email.`,
+      "Google could not verify your email address. Please use a verified college Google account.",
       403
     );
   }
 
-  return { email, name, googleId };
+  // Hosted-domain (hd) claim — for Google Workspace accounts Google includes
+  // `hd`. Reject a mismatch outright (defense in depth beyond the `hd` hint
+  // we send on the authorize URL).
+  if (payload.hd && payload.hd !== ALLOWED_EMAIL_DOMAIN) {
+    throw new AppError(
+      `Only @${ALLOWED_EMAIL_DOMAIN} Google accounts are allowed. Please sign in with your college account.`,
+      403
+    );
+  }
+
+  // Authoritative server-side domain re-check on the returned email — this
+  // holds even if the `hd` hint/claim is absent or bypassed.
+  if (!isAllowedEmail(email)) {
+    throw new AppError(
+      `Only @${ALLOWED_EMAIL_DOMAIN} emails are allowed. Please sign in with your college email.`,
+      403
+    );
+  }
+
+  return { email: normalizeEmail(email), name, googleId };
 };
 
 export const authenticateWithGoogle = async (idToken: string) => {
@@ -114,18 +194,21 @@ export const completeProfile = async (
     throw new AppError("Profile already complete", 400);
   }
 
-  // Validate roll number matches email prefix
-  const emailPrefix = user.email.split("@")[0];
-  if (rollNumber !== emailPrefix) {
+  // Roll number must be the last 3 characters of the Google email
+  if (deriveRollNumber(user.email).length !== 3) {
+    throw new AppError(EMAIL_TOO_SHORT_MESSAGE, 400);
+  }
+  if (!rollNumberMatchesEmail(rollNumber, user.email)) {
     throw new AppError(
-      `Roll number must match your email prefix: ${emailPrefix}`,
+      `${ROLL_NUMBER_MISMATCH_MESSAGE} Expected: ${deriveRollNumber(user.email)}`,
       400
     );
   }
+  const normalizedRoll = normalizeRollNumber(rollNumber);
 
   // Check roll number uniqueness
   const existing = await prisma.user.findFirst({
-    where: { rollNumber, id: { not: userId } },
+    where: { rollNumber: normalizedRoll, id: { not: userId } },
   });
   if (existing) {
     throw new AppError("Roll number already registered", 409);
@@ -134,7 +217,7 @@ export const completeProfile = async (
   const updated = await prisma.user.update({
     where: { id: userId },
     data: {
-      rollNumber,
+      rollNumber: normalizedRoll,
       profileComplete: true,
     },
   });

@@ -1,26 +1,11 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UtensilsCrossed, Lock, User, ChefHat, Eye, EyeOff, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
+import { isCollegeEmail } from '../lib/account-rules';
 
 type Tab = 'student' | 'staff' | 'manager';
-
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: {
-            client_id: string;
-            callback: (response: { credential: string }) => void;
-          }) => void;
-          renderButton: (element: HTMLElement, config: Record<string, unknown>) => void;
-        };
-      };
-    };
-  }
-}
 
 export function LoginPage() {
   const [tab, setTab] = useState<Tab>('student');
@@ -30,59 +15,33 @@ export function LoginPage() {
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const { login, googleLogin } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    // Load Google Identity Services script
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = () => {
-      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-      if (clientId && window.google) {
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: handleGoogleCallback,
-        });
-
-        const container = document.getElementById('google-signin-btn');
-        if (container) {
-          window.google.accounts.id.renderButton(container, {
-            theme: 'outline',
-            size: 'large',
-            width: '100%',
-            text: 'continue_with',
-            shape: 'rectangular',
-          });
-        }
-      }
-    };
-    document.head.appendChild(script);
-
-    return () => {
-      document.head.removeChild(script);
-    };
-  }, []);
-
-  const handleGoogleCallback = async (response: { credential: string }) => {
-    setGoogleLoading(true);
-    try {
-      const result = await googleLogin(response.credential);
-      if (result.isNewUser || !result.profileComplete) {
-        toast.success('Welcome! Please complete your profile.');
-        navigate('/complete-profile');
-      } else {
-        toast.success('Welcome back!');
-        navigate('/');
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Google sign-in failed');
-    } finally {
-      setGoogleLoading(false);
+  const handleGoogleSignIn = () => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      toast.error(
+        'Google Sign-In is not configured. Set VITE_GOOGLE_CLIENT_ID and rebuild the frontend.'
+      );
+      return;
     }
+
+    // Random state value guards against CSRF / code injection on the callback
+    const state = crypto.randomUUID();
+    sessionStorage.setItem('google_oauth_state', state);
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: `${window.location.origin}/auth/google/callback`,
+      response_type: 'code',
+      scope: 'openid email profile',
+      hd: 'matrusri.edu.in',
+      state,
+      prompt: 'select_account',
+    });
+
+    window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -90,6 +49,10 @@ export function LoginPage() {
     const credentials = tab === 'manager' ? { field: email, extra: pin } : { field: email, extra: password };
     if (!credentials.field || !credentials.extra) {
       toast.error('Please fill in all fields');
+      return;
+    }
+    if (tab === 'student' && !isCollegeEmail(email)) {
+      toast.error('Only @matrusri.edu.in college emails can sign in');
       return;
     }
     setLoading(true);
@@ -141,20 +104,38 @@ export function LoginPage() {
       {/* Main Card */}
       <main className="flex-1 flex items-start justify-center px-4 pt-8 pb-12">
         <div className="w-full max-w-md">
-          {/* Welcome Card with Google Sign-In */}
+          {/* Google Sign-In card — Student tab only (Google accounts provision STUDENT roles) */}
+          {tab === 'student' && (
           <div className="bg-white rounded-2xl shadow-xl p-6 mb-4">
             <h2 className="text-xl font-bold text-slate-900 mb-1">Welcome back</h2>
             <p className="text-sm text-slate-500 mb-5">Sign in to access your canteen account</p>
 
-            {/* Google Sign-In Button */}
-            <div id="google-signin-btn" className="w-full" />
-
-            {googleLoading && (
-              <div className="flex items-center justify-center gap-2 py-3 text-sm text-slate-500">
-                <span className="h-4 w-4 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />
-                Signing in with Google...
+            <div className="relative my-5 first:mt-0">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-200" />
               </div>
-            )}
+              <div className="relative flex justify-center text-xs">
+                <span className="bg-white px-3 text-slate-400">or sign in with Google</span>
+              </div>
+            </div>
+
+            {/* Google Sign-In (OAuth 2.0 redirect flow) */}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="w-full flex items-center justify-center gap-3 py-2.5 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+              </svg>
+              Continue with Google
+            </button>
+            <p className="text-xs text-slate-400 text-center mt-2">
+              Use your @matrusri.edu.in Google account
+            </p>
 
             <div className="relative my-5">
               <div className="absolute inset-0 flex items-center">
@@ -172,6 +153,7 @@ export function LoginPage() {
               Create a new account
             </Link>
           </div>
+          )}
 
           {/* Email/Password Login Card */}
           <div className="bg-white rounded-2xl shadow-xl">
@@ -221,17 +203,17 @@ export function LoginPage() {
                 {tab === 'student' && (
                   <>
                     <QuickProfile
-                      name="Rahul Kumar"
+                      name="Puneeth Peela"
                       dept="CSE — 206"
                       role="STUDENT"
                       onClick={() => quickLogin('cse24733206@matrusri.edu.in', 'STUDENT')}
                       disabled={loading}
                     />
                     <QuickProfile
-                      name="Priya Sharma"
-                      dept="CSE — 207"
+                      name="Vinay Krishna"
+                      dept="CSE — 234"
                       role="STUDENT"
-                      onClick={() => quickLogin('cse24733207@matrusri.edu.in', 'STUDENT')}
+                      onClick={() => quickLogin('cse24733234@matrusri.edu.in', 'STUDENT')}
                       disabled={loading}
                     />
                   </>
@@ -370,7 +352,7 @@ export function LoginPage() {
               </button>
 
               <p className="text-center text-xs text-slate-400">
-                Demo mode: any {tab === 'manager' ? 'PIN' : 'password'} works with the demo emails above
+                Demo accounts sign in with the password <strong className="font-semibold text-slate-500">password</strong>
               </p>
             </form>
 
