@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, CreditCard, Banknote, Smartphone, CheckCircle, ShoppingBag } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ArrowLeft, Clock, Banknote, CheckCircle, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../hooks/useAuth';
 import { orders as ordersApi } from '../lib/api';
@@ -14,17 +14,16 @@ const pickupSlots = [
 ];
 
 const paymentMethods = [
-  { value: 'upi', label: 'Instant UPI', icon: Smartphone, desc: 'Pay via UPI app' },
-  { value: 'campus_card', label: 'Campus Card', icon: CreditCard, desc: 'Deduct from campus wallet' },
-  { value: 'cash', label: 'Cash Counter', icon: Banknote, desc: 'Pay at pickup counter' },
+  { value: 'cash', label: 'Pay at Counter', icon: Banknote, desc: 'Pay cash when you collect your order' },
 ];
 
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [pickupSlot, setPickupSlot] = useState('immediate');
   const [placing, setPlacing] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
@@ -32,7 +31,7 @@ export function CheckoutPage() {
 
   useEffect(() => {
     // Get cart from navigation state
-    const state = history.state as { cart?: CartItem[]; total?: number } | null;
+    const state = location.state as { cart?: CartItem[]; total?: number } | null;
     if (state?.cart && state.cart.length > 0) {
       setCart(state.cart);
       setTotal(state.total || 0);
@@ -40,7 +39,7 @@ export function CheckoutPage() {
       // No cart data, redirect back to menu
       navigate('/menu', { replace: true });
     }
-  }, [navigate]);
+  }, [navigate, location.state]);
 
   const estimatedTime = cart.reduce((max, item) => {
     const prepTime = Math.round(item.menuItem.avgPrepSeconds / 60);
@@ -81,7 +80,9 @@ export function CheckoutPage() {
           <div className="bg-slate-50 rounded-xl p-4 mb-6 text-left">
             <div className="flex justify-between text-sm mb-2">
               <span className="text-slate-500">Payment</span>
-              <span className="font-medium text-slate-900 capitalize">{paymentMethod.replace('_', ' ')}</span>
+              <span className="font-medium text-slate-900">
+                {paymentMethods.find((m) => m.value === paymentMethod)?.label || 'Pay at Counter'}
+              </span>
             </div>
             <div className="flex justify-between text-sm mb-2">
               <span className="text-slate-500">Pickup</span>
@@ -204,7 +205,7 @@ export function CheckoutPage() {
           {/* Payment Method */}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-3">Payment Option</label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2">
               {paymentMethods.map((method) => {
                 const Icon = method.icon;
                 return (
@@ -212,14 +213,18 @@ export function CheckoutPage() {
                     key={method.value}
                     type="button"
                     onClick={() => setPaymentMethod(method.value)}
-                    className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
+                    className={`flex items-center gap-3 w-full p-4 rounded-xl border-2 transition-all ${
                       paymentMethod === method.value
                         ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
                         : 'border-slate-200 text-slate-500 hover:border-slate-300'
                     }`}
                   >
-                    <Icon className="h-5 w-5" />
-                    <span className="text-xs font-semibold">{method.label}</span>
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span className="text-left">
+                      <span className="text-sm font-semibold block">{method.label}</span>
+                      <span className="text-xs text-slate-500 block">{method.desc}</span>
+                    </span>
+                    <CheckCircle className="h-5 w-5 ml-auto shrink-0" />
                   </button>
                 );
               })}
