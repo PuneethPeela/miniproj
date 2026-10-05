@@ -103,6 +103,9 @@ export const orders = {
 
   getById: (id: string) => request<import('../types').Order>(`/orders/${id}`),
 
+  getByToken: (token: string) =>
+    request<import('../types').Order>(`/orders/token/${encodeURIComponent(token)}`),
+
   getActive: () => request<import('../types').Order[]>('/orders/active/all'),
 
   updateStatus: (id: string, status: import('../types').OrderStatus) =>

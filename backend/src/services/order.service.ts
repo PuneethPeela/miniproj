@@ -3,6 +3,40 @@ import { AppError } from "../middleware/error.middleware";
 import { emitOrderUpdate, emitKitchenUpdate, emitQueueUpdate } from "../lib/socket";
 import { OrderStatus, QueueStage } from "../types";
 
+// ── Staff access ────────────────────────────────────────────────────────
+// Roles that may look up any token and act at the counter. Matches the
+// role set already used for /orders/active/all and /orders/:id/status.
+const STAFF_ROLES = ["KITCHEN_STAFF", "MANAGER", "PROFESSOR"];
+
+const isStaffRole = (role?: string): boolean =>
+  !!role && STAFF_ROLES.includes(role);
+
+/** "CAN-123", "can123" and "123" all parse to 123. */
+const parseTokenNumber = (token: string): number => {
+  const cleaned = String(token ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/^CAN-?/, "")
+    .trim();
+  if (!/^\d+$/.test(cleaned)) {
+    throw new AppError(
+      "Token must be a number such as 123 or CAN-123.",
+      400
+    );
+  }
+  const tokenNumber = parseInt(cleaned, 10);
+  if (tokenNumber <= 0) {
+    throw new AppError("Token must be a positive number such as CAN-1.", 400);
+  }
+  return tokenNumber;
+};
+
+const orderInclude = {
+  items: { include: { menuItem: true } },
+  user: { select: { id: true, name: true, email: true, rollNumber: true } },
+  queueEntry: true,
+} as const;
+
 // ── Dynamic ETA Engine ─────────────────────────────────────────────────
 // Calculates ETA based on live kitchen throughput (rolling window of
 // completed orders) instead of static per-item prep times.
@@ -135,23 +169,59 @@ export const createOrder = async (
   return order;
 };
 
-export const getOrderById = async (id: string, userId?: string) => {
+/**
+ * Fetch one order. Students only ever see their own orders; staff/manager
+ * accounts may open any order (needed for counter-side pickup handling).
+ */
+export const getOrderById = async (
+  id: string,
+  viewer?: { id: string; role?: string }
+) => {
   const where: Record<string, unknown> = { id };
-  if (userId) {
-    where.userId = userId;
+  if (viewer && !isStaffRole(viewer.role)) {
+    where.userId = viewer.id;
   }
 
   const order = await prisma.order.findFirst({
     where,
-    include: {
-      items: { include: { menuItem: true } },
-      user: { select: { id: true, name: true, email: true, rollNumber: true } },
-      queueEntry: true,
-    },
+    include: orderInclude,
   });
 
   if (!order) {
-    throw new AppError("Order not found", 404);
+    throw new AppError(
+      "Order not found. Check the order reference and try again.",
+      404
+    );
+  }
+
+  return order;
+};
+
+/**
+ * Staff token lookup: resolve CAN-XXX (or a bare number) to its full order,
+ * including per-item collection state — the same detail the student sees on
+ * their order tracking page.
+ */
+export const getOrderByToken = async (
+  token: string,
+  viewer: { id: string; role?: string }
+) => {
+  const tokenNumber = parseTokenNumber(token);
+
+  const order = await prisma.order.findFirst({
+    where: { tokenNumber },
+    include: orderInclude,
+  });
+
+  if (!order) {
+    throw new AppError(
+      `No order found for token CAN-${tokenNumber}. Check the token number and try again.`,
+      404
+    );
+  }
+
+  if (!isStaffRole(viewer.role) && order.userId !== viewer.id) {
+    throw new AppError("You can only look up your own tokens.", 403);
   }
 
   return order;
@@ -240,10 +310,11 @@ export const getAllActiveOrders = async () => {
   });
 };
 
-export const pickUpOrder = async (id: string, userId: string) => {
+export const pickUpOrder = async (id: string, userId: string, role?: string) => {
   const order = await prisma.order.findUnique({ where: { id } });
   if (!order) throw new AppError("Order not found", 404);
-  if (order.userId !== userId) throw new AppError("Not authorized", 403);
+  if (!isStaffRole(role) && order.userId !== userId)
+    throw new AppError("You can only pick up your own order.", 403);
   if (order.status !== "READY") throw new AppError("Order is not ready for pickup", 400);
 
   const updatedOrder = await prisma.$transaction(async (tx) => {
@@ -327,11 +398,13 @@ export const cancelOrder = async (id: string, userId: string) => {
 export const collectOrderItem = async (
   orderId: string,
   orderItemId: string,
-  userId: string
+  userId: string,
+  role?: string
 ) => {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw new AppError("Order not found", 404);
-  if (order.userId !== userId) throw new AppError("Not authorized", 403);
+  if (!isStaffRole(role) && order.userId !== userId)
+    throw new AppError("You can only collect items from your own order.", 403);
   if (order.status !== "READY") throw new AppError("Order is not ready for pickup", 400);
 
   // Verify the order item belongs to this order

@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { orders as ordersApi } from '../lib/api';
 import { useSocket } from '../hooks/useSocket';
 import type { Order, OrderStatus } from '../types';
 import { QueueDisplay } from '../components/QueueDisplay';
-import { ChefHat, Clock, Package, CheckCircle } from 'lucide-react';
+import { ChefHat, Clock, Package, CheckCircle, Search } from 'lucide-react';
 
 const nextStatus: Record<string, OrderStatus> = {
   PENDING: 'CONFIRMED',
@@ -26,7 +27,10 @@ export function KitchenDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'kanban' | 'manage' | 'queue'>('kanban');
+  const [tokenQuery, setTokenQuery] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
   const { socket } = useSocket();
+  const navigate = useNavigate();
 
   useEffect(() => {
     loadData();
@@ -70,6 +74,26 @@ export function KitchenDashboard() {
       toast.error('Failed to load data');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Pull up any token (CAN-XXX) and open its full per-item detail view —
+  // the same order tracking page students use at pickup.
+  const handleTokenLookup = async (e: FormEvent) => {
+    e.preventDefault();
+    const query = tokenQuery.trim();
+    if (!query) {
+      toast.error('Enter a token number such as CAN-123');
+      return;
+    }
+    setLookingUp(true);
+    try {
+      const order = await ordersApi.getByToken(query);
+      navigate(`/orders/${order.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Token not found');
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -168,6 +192,50 @@ export function KitchenDashboard() {
           <h1 className="text-2xl font-bold text-slate-900">Kitchen Dashboard</h1>
           <p className="text-sm text-slate-500">Live queue status and order management</p>
         </div>
+      </div>
+
+      {/* Token Lookup */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <form onSubmit={handleTokenLookup} className="flex flex-col sm:flex-row sm:items-end gap-3">
+          <div className="flex-1">
+            <label
+              htmlFor="token-lookup"
+              className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
+            >
+              Token Lookup — open any active order
+            </label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                id="token-lookup"
+                list="active-tokens"
+                value={tokenQuery}
+                onChange={(e) => setTokenQuery(e.target.value)}
+                placeholder="Search token, e.g. CAN-123"
+                className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-slate-50"
+              />
+              <datalist id="active-tokens">
+                {orders.map((o) => (
+                  <option key={o.id} value={`CAN-${o.tokenNumber}`} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={lookingUp}
+            className="sm:w-auto w-full px-5 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-md shadow-indigo-600/25"
+          >
+            {lookingUp ? (
+              <span className="flex items-center gap-2">
+                <span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Looking up...
+              </span>
+            ) : (
+              <>Open Order &rarr;</>
+            )}
+          </button>
+        </form>
       </div>
 
       {/* Tab Bar */}

@@ -23,6 +23,14 @@ router.get(
   orderController.getAllActiveOrders
 );
 
+// Staff token lookup — must be registered before "/:id"
+router.get(
+  "/token/:token",
+  authenticate,
+  authorize("KITCHEN_STAFF", "MANAGER", "PROFESSOR"),
+  orderController.getOrderByToken
+);
+
 router.get("/:id", authenticate, orderController.getOrderById);
 
 router.put(

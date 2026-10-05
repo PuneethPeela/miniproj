@@ -36,7 +36,32 @@ export const getOrderById = async (
     }
 
     const id = req.params.id as string;
-    const order = await orderService.getOrderById(id, req.user.id);
+    const order = await orderService.getOrderById(id, {
+      id: req.user.id,
+      role: req.user.role,
+    });
+    res.json({ success: true, data: order });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getOrderByToken = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: "Not authenticated" });
+      return;
+    }
+
+    const token = req.params.token as string;
+    const order = await orderService.getOrderByToken(token, {
+      id: req.user.id,
+      role: req.user.role,
+    });
     res.json({ success: true, data: order });
   } catch (error) {
     next(error);
@@ -103,7 +128,8 @@ export const collectOrderItem = async (
     const order = await orderService.collectOrderItem(
       id as string,
       itemId as string,
-      req.user.id
+      req.user.id,
+      req.user.role
     );
     res.json({ success: true, data: order });
   } catch (error) {
@@ -122,7 +148,7 @@ export const pickUpOrder = async (
       return;
     }
     const id = req.params.id as string;
-    const order = await orderService.pickUpOrder(id, req.user.id);
+    const order = await orderService.pickUpOrder(id, req.user.id, req.user.role);
     res.json({ success: true, data: order });
   } catch (error) {
     next(error);

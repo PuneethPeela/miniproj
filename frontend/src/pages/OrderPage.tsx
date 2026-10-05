@@ -128,7 +128,12 @@ export function OrderPage() {
 
   const eta = order.estimatedAt ? new Date(order.estimatedAt) : null;
   const isUpcoming = eta && eta > new Date();
-  const canCollect = order.status === 'READY' && user?.id === order.userId;
+  // Staff/manager can open any token and act at the counter; students only
+  // ever reach their own orders (enforced server-side too).
+  const isStaff =
+    user?.role === 'KITCHEN_STAFF' || user?.role === 'MANAGER' || user?.role === 'PROFESSOR';
+  const isOwner = user?.id === order.userId;
+  const canCollect = order.status === 'READY' && (isOwner || isStaff);
 
   return (
     <div className="max-w-lg mx-auto">
@@ -226,7 +231,9 @@ export function OrderPage() {
 
             {canCollect && (
               <p className="text-xs text-slate-500 mb-3">
-                Click the checkbox for pickup ready items to collect & dim them
+                {isStaff
+                  ? 'Staff view — tick each item as it is handed over at the counter'
+                  : 'Click the checkbox for pickup ready items to collect & dim them'}
               </p>
             )}
 
@@ -263,7 +270,9 @@ export function OrderPage() {
                 className="w-full py-3 bg-green-600 text-white font-semibold rounded-xl hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 <CheckCircle className="h-5 w-5" />
-                I Have Collected My Entire Order (#{order.tokenNumber})
+                {isStaff
+                  ? `Mark Entire Order Collected (#${order.tokenNumber})`
+                  : `I Have Collected My Entire Order (#${order.tokenNumber})`}
               </button>
             </div>
           )}
@@ -280,7 +289,7 @@ export function OrderPage() {
                 {actionLoading ? 'Processing...' : 'Mark as Picked Up'}
               </button>
             )}
-            {order.status === 'PENDING' && (
+            {order.status === 'PENDING' && isOwner && (
               <button
                 onClick={handleCancel}
                 disabled={actionLoading}
