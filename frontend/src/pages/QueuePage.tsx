@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { orders as ordersApi, queue as queueApi } from '../lib/api';
@@ -27,24 +27,23 @@ export function QueuePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const loadData = async () => {
-    try {
-      const [orders, queueStatus] = await Promise.all([
-        ordersApi.getAll(),
-        queueApi.getStatus(),
-      ]);
-      setMyOrders(orders.filter((o) => o.userId === user?.id));
-      setQueue(queueStatus);
-    } catch {
-      toast.error('Failed to load data');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadData = useCallback(() => {
+    Promise.all([ordersApi.getAll(), queueApi.getStatus()])
+      .then(([orders, queueStatus]) => {
+        setMyOrders(orders.filter((o) => o.userId === user?.id));
+        setQueue(queueStatus);
+      })
+      .catch(() => {
+        toast.error('Failed to load data');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [user?.id]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   useEffect(() => {
     socket.emit('join:queue');

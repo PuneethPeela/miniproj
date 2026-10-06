@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { orders as ordersApi } from '../lib/api';
@@ -29,17 +29,41 @@ export function KitchenDashboard() {
   const [activeTab, setActiveTab] = useState<'kanban' | 'manage' | 'queue'>('kanban');
   const [tokenQuery, setTokenQuery] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const { socket } = useSocket();
   const navigate = useNavigate();
 
+  const loadData = useCallback(() => {
+    ordersApi
+      .getActive()
+      .then((activeOrders) => {
+        setOrders(activeOrders);
+        setNow(Date.now());
+      })
+      .catch(() => {
+        toast.error('Failed to load data');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
   useEffect(() => {
     loadData();
+  }, [loadData]);
+
+  // Keep the 15-minute time windows anchored to the wall clock without
+  // reading the clock during render.
+  useEffect(() => {
+    const intervalId = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(intervalId);
   }, []);
 
   useEffect(() => {
     socket.emit('join:kitchen');
 
     const handleKitchenUpdate = (order: Order) => {
+      setNow(Date.now());
       setOrders((prev) => {
         const idx = prev.findIndex((o) => o.id === order.id);
         if (order.status === 'PICKED_UP' || order.status === 'CANCELLED') {
@@ -66,17 +90,6 @@ export function KitchenDashboard() {
     };
   }, [socket]);
 
-  const loadData = async () => {
-    try {
-      const activeOrders = await ordersApi.getActive();
-      setOrders(activeOrders);
-    } catch {
-      toast.error('Failed to load data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Pull up any token (CAN-XXX) and open its full per-item detail view —
   // the same order tracking page students use at pickup.
   const handleTokenLookup = async (e: FormEvent) => {
@@ -99,8 +112,7 @@ export function KitchenDashboard() {
 
   // Group items by time window
   const groupItemsByTimeWindow = (window: TimeWindow): ItemGroup[] => {
-    const now = new Date();
-    const fifteenMinAgo = new Date(now.getTime() - 15 * 60 * 1000);
+    const fifteenMinAgo = new Date(now - 15 * 60 * 1000);
 
     const filteredOrders = orders.filter((o) => {
       const orderTime = new Date(o.createdAt);
@@ -178,8 +190,9 @@ export function KitchenDashboard() {
 
   const currentItems = groupItemsByTimeWindow('current');
   const backlogItems = groupItemsByTimeWindow('backlog');
-  const currentTokens = new Set(orders.filter((o) => new Date(o.createdAt) >= new Date(Date.now() - 15 * 60 * 1000)).map((o) => o.tokenNumber)).size;
-  const backlogTokens = new Set(orders.filter((o) => new Date(o.createdAt) < new Date(Date.now() - 15 * 60 * 1000)).map((o) => o.tokenNumber)).size;
+  const windowCutoff = new Date(now - 15 * 60 * 1000);
+  const currentTokens = new Set(orders.filter((o) => new Date(o.createdAt) >= windowCutoff).map((o) => o.tokenNumber)).size;
+  const backlogTokens = new Set(orders.filter((o) => new Date(o.createdAt) < windowCutoff).map((o) => o.tokenNumber)).size;
 
   return (
     <div className="space-y-6">

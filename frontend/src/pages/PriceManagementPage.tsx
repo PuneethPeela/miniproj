@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Search, DollarSign, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { menu as menuApi } from '../lib/api';
@@ -12,20 +12,25 @@ export function PriceManagementPage() {
   const [updating, setUpdating] = useState<string | null>(null);
   const [customPrices, setCustomPrices] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    loadItems();
+  const loadItems = useCallback(() => {
+    menuApi
+      .getAll()
+      .then((data) => setItems(data))
+      .catch(() => {
+        toast.error('Failed to load menu items');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
-  const loadItems = async () => {
+  useEffect(() => {
+    loadItems();
+  }, [loadItems]);
+
+  const refreshItems = () => {
     setLoading(true);
-    try {
-      const data = await menuApi.getAll();
-      setItems(data);
-    } catch {
-      toast.error('Failed to load menu items');
-    } finally {
-      setLoading(false);
-    }
+    loadItems();
   };
 
   const categories = ['All', ...Array.from(new Set(items.map((i) => i.category)))];
@@ -97,7 +102,7 @@ export function PriceManagementPage() {
           />
         </div>
         <button
-          onClick={loadItems}
+          onClick={refreshItems}
           className="p-2.5 border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
         >
           <RefreshCw className="h-4 w-4 text-slate-600" />

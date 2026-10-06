@@ -16,6 +16,7 @@
 | `cse24733234@matrusri.edu.in` | `password` | STUDENT — Vinay Krishna (roll 234) |
 | `staff@matrusri.edu.in` | `password` | KITCHEN_STAFF |
 | `manager@matrusri.edu.in` | `password` | MANAGER |
+| `prof@matrusri.edu.in` | `password` | PROFESSOR |
 
 ---
 
@@ -69,6 +70,7 @@ Demo accounts created by seed:
 | `cse24733234@matrusri.edu.in` | `password` | STUDENT — Vinay Krishna (roll 234) |
 | `staff@matrusri.edu.in` | `password` | KITCHEN_STAFF |
 | `manager@matrusri.edu.in` | `password` | MANAGER |
+| `prof@matrusri.edu.in` | `password` | PROFESSOR |
 
 ---
 
@@ -98,12 +100,18 @@ Demo accounts created by seed:
    DATABASE_URL=<your-neon-connection-string>
    CLIENT_ORIGIN=https://smart-canteen.peelapuneeth.workers.dev
    JWT_SECRET=<generate with: openssl rand -hex 32>
-   JWT_EXPIRES_IN=7d
    NODE_ENV=production
    ```
    > `JWT_SECRET` is **required** — with `NODE_ENV=production` the server refuses
    > to start if it is missing (fail-fast, no insecure fallback).
 8. Click **Create Web Service**
+
+> **Docker vs. npm:** `backend/Dockerfile` is a multi-stage Node 20 image
+> (builder: `npm ci` → `prisma generate` → `npm run build`; runtime:
+> `node dist/index.js`). If Render's Docker detection picks it up for the
+> `backend` root directory, the Build/Start commands above are ignored.
+> Either way, migrations are **not** run at deploy time — run them locally
+> (Step 2).
 
 ---
 
@@ -132,10 +140,13 @@ Demo accounts created by seed:
    cd frontend
    VITE_API_URL=https://miniproj-m2b6.onrender.com/api \
    VITE_SOCKET_URL=https://miniproj-m2b6.onrender.com \
+   VITE_GOOGLE_CLIENT_ID=<your-google-client-id> \
    npm run build
    cd ..
    wrangler deploy
    ```
+   > Without `VITE_GOOGLE_CLIENT_ID`, Google sign-in shows
+   > "Google Sign-In is not configured" on the live site.
 
 ---
 
@@ -148,10 +159,13 @@ Demo accounts created by seed:
 | `DATABASE_URL` | Neon PostgreSQL URL | `postgresql://...` |
 | `CLIENT_ORIGIN` | Frontend URL for CORS | `https://smart-canteen.peelapuneeth.workers.dev` |
 | `JWT_SECRET` | Secret for JWT signing (required in production) | `<openssl rand -hex 32>` |
-| `JWT_EXPIRES_IN` | Token expiration | `7d` |
+| `NODE_ENV` | Set to `production` on Render (enforces `JWT_SECRET`) | `production` |
 | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 client ID (public) | `....apps.googleusercontent.com` |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 client secret | from Google Cloud Console |
 | `GOOGLE_REDIRECT_URI` | Optional override of OAuth redirect URI | defaults to `CLIENT_ORIGIN` + `/auth/google/callback` |
+
+> Token expiry is hardcoded to `7d` in `backend/src/services/auth.service.ts` —
+> `JWT_EXPIRES_IN` is **not** read from the environment.
 
 ### Frontend (Cloudflare)
 | Variable | Description | Value |
@@ -207,13 +221,16 @@ issuing a session.
 - **WebSocket auth**: socket connections must present the same JWT
   (`socket.auth.token`); students can only join their own order rooms,
   staff can join any order/kitchen room.
-- **Staff-only endpoints**: menu mutations, order status changes, token lookup,
-  active-order feed, stock requests, and the batch aggregator require
-  `KITCHEN_STAFF`/`MANAGER`/`PROFESSOR`.
+- **Role-gated endpoints**: menu mutations require `KITCHEN_STAFF`; order status
+  changes, token lookup, the active-order feed, and the batch aggregator require
+  `KITCHEN_STAFF`/`MANAGER`/`PROFESSOR`; stock-request creation and `mine`
+  require `KITCHEN_STAFF`, while `pending`/`approve`/`reject` require `MANAGER`.
 - Known trade-offs kept for UX/demo purposes: login responses distinguish
   unknown-email vs wrong-password (enumeration), public staff self-signup, and
-  the token stored in `localStorage`. Email OTP delivery uses Ethereal in
-  development — configure SMTP credentials for real resets.
+  the token stored in `localStorage`. Password-reset OTPs are always sent
+  through an **Ethereal test account** (preview URL is logged to the server
+  console) — there are no SMTP environment variables in the code yet, so
+  production reset emails are not delivered to real inboxes.
 
 ---
 
@@ -257,8 +274,9 @@ Frontend: http://localhost:5173 | Backend: http://localhost:3000
 - View queue analytics
 
 ### Manager
-- Full kitchen dashboard access
-- Menu management capabilities
+- Approve or reject stock restock requests (`/api/stock-requests/pending`, `…/approve`, `…/reject`)
+- Same kitchen, queue and analytics access as kitchen staff (`MANAGER` counts as a staff role)
+- Note: menu create/update/delete is restricted to `KITCHEN_STAFF` only
 
 ### Real-time
 - Socket.io WebSocket events for live order updates

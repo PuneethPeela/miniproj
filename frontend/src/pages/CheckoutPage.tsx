@@ -17,12 +17,18 @@ const paymentMethods = [
   { value: 'cash', label: 'Pay at Counter', icon: Banknote, desc: 'Pay cash when you collect your order' },
 ];
 
+interface CheckoutNavigationState {
+  cart?: CartItem[];
+  total?: number;
+}
+
 export function CheckoutPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [total, setTotal] = useState(0);
+  const navState = location.state as CheckoutNavigationState | null;
+  const cart = navState?.cart ?? [];
+  const total = navState?.total ?? 0;
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [pickupSlot, setPickupSlot] = useState('immediate');
   const [placing, setPlacing] = useState(false);
@@ -30,13 +36,9 @@ export function CheckoutPage() {
   const [tokenNumber, setTokenNumber] = useState(0);
 
   useEffect(() => {
-    // Get cart from navigation state
-    const state = location.state as { cart?: CartItem[]; total?: number } | null;
-    if (state?.cart && state.cart.length > 0) {
-      setCart(state.cart);
-      setTotal(state.total || 0);
-    } else {
-      // No cart data, redirect back to menu
+    // Cart comes from navigation state; without it there is nothing to check out
+    const state = location.state as CheckoutNavigationState | null;
+    if (!state?.cart || state.cart.length === 0) {
       navigate('/menu', { replace: true });
     }
   }, [navigate, location.state]);

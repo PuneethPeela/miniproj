@@ -14,12 +14,39 @@ const safeEqual = (a: string, b: string): boolean => {
   return crypto.timingSafeEqual(bufA, bufB);
 };
 
-// Create Ethereal test account for dev emails
+const DEFAULT_MAIL_FROM = '"SmartCanteen" <noreply@smartcanteen.app>';
+
+/** Sender address — SMTP_FROM wins when SMTP is configured. */
+const mailFrom = (): string => process.env.SMTP_FROM?.trim() || DEFAULT_MAIL_FROM;
+
+// Transport is resolved lazily and cached for the process lifetime:
+// SMTP_* when configured (production), otherwise an Ethereal test account.
 let transporter: Transporter | null = null;
 
-const getTransporter = async () => {
+const getTransporter = async (): Promise<Transporter> => {
   if (transporter) return transporter;
 
+  const host = process.env.SMTP_HOST?.trim();
+  if (host) {
+    const port = Number(process.env.SMTP_PORT) || 587;
+    const user = process.env.SMTP_USER?.trim();
+    // SMTP credentials are intentionally never logged.
+    transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      ...(user ? { auth: { user, pass: process.env.SMTP_PASS ?? "" } } : {}),
+    });
+    return transporter;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    console.warn(
+      "[otp] SMTP_HOST is not set — falling back to an Ethereal test account, so password-reset emails will NOT be delivered to real inboxes."
+    );
+  }
+
+  // Create Ethereal test account for dev emails
   const testAccount = await nodemailer.createTestAccount();
   console.log("\n📧 Ethereal email account:", testAccount.user);
   console.log("   Password:", testAccount.password);
@@ -71,7 +98,7 @@ export const requestPasswordReset = async (email: string) => {
   try {
     const transport = await getTransporter();
     const info = await transport.sendMail({
-      from: '"SmartCanteen" <noreply@smartcanteen.app>',
+      from: mailFrom(),
       to: email,
       subject: "Your SmartCanteen Password Reset OTP",
       html: `

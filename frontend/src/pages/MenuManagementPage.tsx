@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Plus, Pencil, Trash2, Clock, Save, X, Package } from 'lucide-react';
 import { toast } from 'sonner';
 import { menu as menuApi } from '../lib/api';
@@ -35,20 +35,21 @@ export function MenuManagementPage() {
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState('All');
 
-  const loadItems = async () => {
-    try {
-      const data = await menuApi.getAll();
-      setItems(data);
-    } catch {
-      toast.error('Failed to load menu');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadItems = useCallback(() => {
+    menuApi
+      .getAll()
+      .then((data) => setItems(data))
+      .catch(() => {
+        toast.error('Failed to load menu');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
     loadItems();
-  }, []);
+  }, [loadItems]);
 
   const categories = ['All', ...CATEGORIES];
 

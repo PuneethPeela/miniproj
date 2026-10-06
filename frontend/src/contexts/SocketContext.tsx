@@ -1,13 +1,7 @@
-import { createContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { SocketContext } from './socket-context';
 import { socket } from '../lib/socket';
 import { useAuth } from '../hooks/useAuth';
-
-interface SocketContextType {
-  connected: boolean;
-  socket: typeof socket;
-}
-
-export const SocketContext = createContext<SocketContextType | null>(null);
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   return <SocketProviderInner>{children}</SocketProviderInner>;

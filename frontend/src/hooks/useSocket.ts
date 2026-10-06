@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { SocketContext } from '../contexts/SocketContext';
+import { SocketContext } from '../contexts/socket-context';
 
 export const useSocket = () => {
   const ctx = useContext(SocketContext);
