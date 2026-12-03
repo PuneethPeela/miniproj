@@ -4,4 +4,4 @@ Deployed the frontend on Cloudflare Workers (smart-canteen.peelapuneeth.workers.
 
 Solved real-time kitchen workflow synchronization and live order-queue tracking across customer and kitchen views using WebSockets (Socket.io) backed by relational database state.   
 
-Next improvements: adding payment gateway webhooks, automated inventory alerts, and load testing for peak lunch-hour spikes. (Note: Available full-time starting Dec 27 immediately after V-Semester university exams conclude on Dec 26.)
+Next improvements: adding payment gateway webhooks, automated inventory alerts, and load testing for peak lunch-hour spikes.
